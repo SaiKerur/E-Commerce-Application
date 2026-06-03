@@ -23,6 +23,17 @@ PREREQUISITES
 
   - JDK 17 or later
   - Maven 3.9 or later
+  - MySQL Server 8.x + MySQL Workbench - see DATABASE_SETUP.txt
+
+--------------------------------------------------------------------------------
+DATABASES (MySQL - one per service, persistent)
+--------------------------------------------------------------------------------
+
+  auth_db, order_db, payment_db, notification_db on localhost:3306
+  User: ecommerce  Password: ecommerce
+
+  Create databases in Workbench: run mysql/setup-databases.sql
+  Full guide: DATABASE_SETUP.txt
 
 --------------------------------------------------------------------------------
 ONE-TIME BUILD (from project root)
@@ -42,10 +53,13 @@ SERVICE STARTUP ORDER (IMPORTANT)
   Wait until the log shows "Started ...Application" before starting the next.
 
   Why this order:
+    - MySQL Server must be running before any service that uses JPA.
     - Eureka must be up first so other services can register.
     - Notification must be up before Payment (payment calls notification).
     - Payment must be up before Order (order calls payment via Feign).
     - API Gateway should start last so all backends are registered.
+
+  Step 0 - MySQL Server (create DBs in Workbench - see DATABASE_SETUP.txt)
 
   Step 1 - Discovery Server (Eureka)
     mvn -pl discovery-server spring-boot:run
@@ -90,7 +104,7 @@ TROUBLESHOOTING - PORT ALREADY IN USE
   may still be running. Either use the running instance or stop it:
 
   PowerShell - check which ports are listening:
-    @(8761,8080,8081,8082,8083,8084) | ForEach-Object {
+    @(3306,8761,8080,8081,8082,8083,8084) | ForEach-Object {
       $p = $_
       $conn = Get-NetTCPConnection -LocalPort $p -State Listen -ErrorAction SilentlyContinue
       [PSCustomObject]@{ Port = $p; Listening = ($null -ne $conn) }

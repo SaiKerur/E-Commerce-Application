@@ -1,0 +1,164 @@
+================================================================================
+  DATABASE SETUP - MySQL (one database per service, MySQL Workbench)
+================================================================================
+
+Each microservice connects to its own MySQL database (database-per-service).
+No Docker is required. Use MySQL Server + MySQL Workbench on your machine.
+
+--------------------------------------------------------------------------------
+DATABASE MAPPING
+--------------------------------------------------------------------------------
+
+  Service                Database           Tables (auto-created by JPA on startup)
+  ---------------------  -----------------  ----------------------------------------
+  auth-service           auth_db            users
+  order-service          order_db           orders
+  payment-service        payment_db         payments
+  notification-service   notification_db    notifications
+
+--------------------------------------------------------------------------------
+DEFAULT CONNECTION (configured in application.properties)
+--------------------------------------------------------------------------------
+
+  Host:     localhost
+  Port:     3306
+  Username: ecommerce
+  Password: ecommerce
+
+  JDBC URLs per service:
+    auth-service:         jdbc:mysql://localhost:3306/auth_db?...
+    order-service:        jdbc:mysql://localhost:3306/order_db?...
+    payment-service:      jdbc:mysql://localhost:3306/payment_db?...
+    notification-service: jdbc:mysql://localhost:3306/notification_db?...
+
+  Hibernate ddl-auto=update creates/updates tables when each service starts.
+
+================================================================================
+  MYSQL WORKBENCH - STEP BY STEP
+================================================================================
+
+STEP 1 - Install and start MySQL Server
+---------------------------------------
+  1. Install MySQL Server 8.x (if not already installed).
+     Download: https://dev.mysql.com/downloads/mysql/
+  2. During setup, note your root password.
+  3. Ensure MySQL Server service is running:
+     - Windows: Services app -> "MySQL80" (or similar) -> Running
+     - Or MySQL Workbench: Server -> Start MySQL Server
+
+STEP 2 - Open MySQL Workbench and connect
+-----------------------------------------
+  1. Open MySQL Workbench.
+  2. Under "MySQL Connections", click your Local instance (e.g. Local instance MySQL80).
+  3. Enter root password and connect.
+
+STEP 3 - Run the setup script (creates 4 databases + user)
+------------------------------------------------------------
+  1. Menu: File -> Open SQL Script...
+  2. Select this file from the project:
+       mysql/setup-databases.sql
+  3. Click the lightning bolt "Execute" (or Ctrl+Shift+Enter).
+  4. Check the Output panel for success messages.
+  5. In the left "Schemas" panel, click refresh. You should see:
+       auth_db
+       order_db
+       payment_db
+       notification_db
+
+STEP 4 - Verify in Workbench (optional)
+---------------------------------------
+  1. Schemas -> expand auth_db -> Tables (empty until auth-service runs).
+  2. Or run in a new SQL tab:
+       SHOW DATABASES;
+       SELECT user, host FROM mysql.user WHERE user = 'ecommerce';
+
+STEP 5 - Start microservices
+------------------------------
+  Start MySQL Server first, then services in order (see STARTUP_AND_API_GUIDE.txt):
+    1. discovery-server
+    2. auth-service          -> creates "users" table in auth_db
+    3. notification-service  -> creates "notifications" in notification_db
+    4. payment-service       -> creates "payments" in payment_db
+    5. order-service         -> creates "orders" in order_db
+    6. api-gateway
+
+  After each service starts, refresh Schemas in Workbench to see new tables.
+
+================================================================================
+  MANUAL CREATION IN WORKBENCH (alternative to SQL script)
+================================================================================
+
+  If you prefer the GUI instead of running setup-databases.sql:
+
+  Create each database:
+    1. Schemas panel -> right-click -> Create Schema...
+    2. Name: auth_db (repeat for order_db, payment_db, notification_db)
+    3. Charset: utf8mb4, Collation: utf8mb4_unicode_ci -> Apply
+
+  Create application user (SQL tab):
+    CREATE USER 'ecommerce'@'localhost' IDENTIFIED BY 'ecommerce';
+    GRANT ALL PRIVILEGES ON auth_db.* TO 'ecommerce'@'localhost';
+    GRANT ALL PRIVILEGES ON order_db.* TO 'ecommerce'@'localhost';
+    GRANT ALL PRIVILEGES ON payment_db.* TO 'ecommerce'@'localhost';
+    GRANT ALL PRIVILEGES ON notification_db.* TO 'ecommerce'@'localhost';
+    FLUSH PRIVILEGES;
+
+================================================================================
+  USING YOUR OWN MYSQL ROOT / CUSTOM PASSWORD
+================================================================================
+
+  Option A - Keep ecommerce user (recommended):
+    Run mysql/setup-databases.sql as-is.
+
+  Option B - Use root for local dev only:
+    In each service application.properties, change:
+      spring.datasource.username=root
+      spring.datasource.password=<your-root-password>
+    You still need the four databases created (run setup script without
+    CREATE USER section, or create databases manually in Workbench).
+
+================================================================================
+  TROUBLESHOOTING
+================================================================================
+
+  "Communications link failure" / "Connection refused"
+    -> MySQL Server is not running. Start it from Services or Workbench.
+
+  "Access denied for user 'ecommerce'@'localhost'"
+    -> Re-run mysql/setup-databases.sql or check GRANT statements.
+
+  "Unknown database 'auth_db'"
+    -> Databases not created. Run setup-databases.sql in Workbench.
+
+  "Public Key Retrieval is not allowed"
+    -> URL already includes allowPublicKeyRetrieval=true in application.properties.
+
+  Port 3306 in use by another app
+    -> Change port in MySQL config and update jdbc:mysql://localhost:<port>/...
+
+  PowerShell - check MySQL port:
+    Get-NetTCPConnection -LocalPort 3306 -State Listen -ErrorAction SilentlyContinue
+
+================================================================================
+  STARTUP ORDER (with MySQL)
+================================================================================
+
+  0. MySQL Server running (Workbench connected is a good check)
+  1. discovery-server
+  2. auth-service
+  3. notification-service
+  4. payment-service
+  5. order-service
+  6. api-gateway
+
+================================================================================
+  PRODUCTION NOTES
+================================================================================
+
+  - Change ecommerce password; do not commit real passwords.
+  - Use ddl-auto=validate with Flyway/Liquibase for schema migrations.
+  - Back up each database separately in Workbench: Server -> Data Export.
+
+================================================================================
+  End of database setup guide
+================================================================================
