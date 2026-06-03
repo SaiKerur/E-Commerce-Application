@@ -43,12 +43,26 @@ A Spring Boot microservices platform for user authentication, order placement, p
 - Spring Boot 4.0.6
 - Spring Cloud 2025.1.0 (Eureka, Gateway, OpenFeign)
 - Spring Security + JWT
-- H2 in-memory database (per service)
+- MySQL (one persistent database per service, configured via MySQL Workbench)
 
 ## Prerequisites
 
 - JDK 17+
 - Maven 3.9+
+- MySQL Server 8.x and MySQL Workbench
+
+## Databases
+
+Each service uses its own MySQL database. See **DATABASE_SETUP.txt** and run **`mysql/setup-databases.sql`** in Workbench.
+
+| Service | Database |
+|---------|----------|
+| auth-service | `auth_db` |
+| order-service | `order_db` |
+| payment-service | `payment_db` |
+| notification-service | `notification_db` |
+
+Ensure MySQL Server is running before starting microservices.
 
 ## Build
 
@@ -57,6 +71,8 @@ mvn clean install -DskipTests
 ```
 
 ## Run (start in this order)
+
+0. **MySQL** — create databases in Workbench (`mysql/setup-databases.sql`)
 
 1. **Discovery Server**
    ```bash
