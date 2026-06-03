@@ -1,0 +1,262 @@
+================================================================================
+  E-COMMERCE MICROSERVICES - STARTUP & API TESTING GUIDE
+================================================================================
+
+Project: E_Commerce_Application
+Base URL (API Gateway): http://localhost:8080
+Eureka Dashboard:       http://localhost:8761
+
+--------------------------------------------------------------------------------
+SERVICE PORTS
+--------------------------------------------------------------------------------
+
+  discovery-server       8761   Eureka service registry
+  api-gateway            8080   Single entry point for all APIs
+  auth-service           8081   User registration & login (JWT)
+  order-service          8082   Place and track orders
+  payment-service        8083   Process payments
+  notification-service   8084   Send order/payment notifications
+
+--------------------------------------------------------------------------------
+PREREQUISITES
+--------------------------------------------------------------------------------
+
+  - JDK 17 or later
+  - Maven 3.9 or later
+
+--------------------------------------------------------------------------------
+ONE-TIME BUILD (from project root)
+--------------------------------------------------------------------------------
+
+  PowerShell:
+    Set-Location "c:\Users\Saiprasad Kerur\IdeaProjects\E_Commerce_Application"
+    mvn clean install -DskipTests
+
+  This builds all modules including common-lib (required by other services).
+
+--------------------------------------------------------------------------------
+SERVICE STARTUP ORDER (IMPORTANT)
+--------------------------------------------------------------------------------
+
+  Start each service in a SEPARATE terminal window.
+  Wait until the log shows "Started ...Application" before starting the next.
+
+  Why this order:
+    - Eureka must be up first so other services can register.
+    - Notification must be up before Payment (payment calls notification).
+    - Payment must be up before Order (order calls payment via Feign).
+    - API Gateway should start last so all backends are registered.
+
+  Step 1 - Discovery Server (Eureka)
+    mvn -pl discovery-server spring-boot:run
+
+  Step 2 - Auth Service
+    mvn -pl auth-service spring-boot:run
+
+  Step 3 - Notification Service
+    mvn -pl notification-service spring-boot:run
+
+  Step 4 - Payment Service
+    mvn -pl payment-service spring-boot:run
+
+  Step 5 - Order Service
+    mvn -pl order-service spring-boot:run
+
+  Step 6 - API Gateway
+    mvn -pl api-gateway spring-boot:run
+
+  Verify registration:
+    Open http://localhost:8761 in a browser.
+    Confirm these applications show status UP:
+      - AUTH-SERVICE
+      - NOTIFICATION-SERVICE
+      - PAYMENT-SERVICE
+      - ORDER-SERVICE
+      - API-GATEWAY
+
+--------------------------------------------------------------------------------
+INTELLIJ IDEA
+--------------------------------------------------------------------------------
+
+  1. Import the root pom.xml as a Maven project.
+  2. Run each module's main Spring Boot application class.
+  3. Use the same startup order as above (discovery first, gateway last).
+
+--------------------------------------------------------------------------------
+TROUBLESHOOTING - PORT ALREADY IN USE
+--------------------------------------------------------------------------------
+
+  If startup fails with "Port XXXX was already in use", a previous instance
+  may still be running. Either use the running instance or stop it:
+
+  PowerShell - check which ports are listening:
+    @(8761,8080,8081,8082,8083,8084) | ForEach-Object {
+      $p = $_
+      $conn = Get-NetTCPConnection -LocalPort $p -State Listen -ErrorAction SilentlyContinue
+      [PSCustomObject]@{ Port = $p; Listening = ($null -ne $conn) }
+    }
+
+  PowerShell - find process on a port (example: 8761):
+    Get-NetTCPConnection -LocalPort 8761 -State Listen | Select-Object OwningProcess
+
+  Stop a process only if you intend to restart (replace <PID>):
+    Stop-Process -Id <PID> -Force
+
+--------------------------------------------------------------------------------
+ARCHITECTURE FLOW (when placing an order)
+--------------------------------------------------------------------------------
+
+  Client -> API Gateway (:8080)
+         -> Order Service (:8082)
+         -> Payment Service (:8083)  [automatic via Feign]
+         -> Notification Service (:8084)  [automatic from payment]
+
+  Register/Login -> Place Order -> Payment (auto) -> Notification (auto)
+                 -> Then query orders, payments, notifications
+
+--------------------------------------------------------------------------------
+API ENDPOINT SEQUENCE (via Gateway at http://localhost:8080)
+--------------------------------------------------------------------------------
+
+  Step  Endpoint                          Method  Description
+  ----  --------------------------------  ------  ---------------------------
+   1    /api/auth/register                POST    Create a new user
+   2    /api/auth/login                   POST    Login; receive JWT token
+   3    /api/orders                       POST    Place order (triggers payment + notification)
+   4    /api/orders/user/{userId}         GET     List orders for user
+   5    /api/payments/order/{orderId}     GET     Get payment for an order
+   6    /api/notifications/user/{userId}  GET     List notifications for user
+
+  Optional (requires JWT in Authorization header):
+        /api/auth/users/{id}              GET     Get user profile
+
+  Note: Order, payment, and notification routes do not require JWT in the
+  current implementation. Auth routes other than register/login require:
+    Authorization: Bearer <token>
+
+--------------------------------------------------------------------------------
+API EXAMPLES - curl (bash / Git Bash)
+--------------------------------------------------------------------------------
+
+  1. Register a user
+  ------------------
+  curl -X POST http://localhost:8080/api/auth/register \
+    -H "Content-Type: application/json" \
+    -d "{\"username\":\"john\",\"email\":\"john@example.com\",\"password\":\"password123\",\"fullName\":\"John Doe\"}"
+
+  Save userId from response: data.userId
+
+  2. Login
+  --------
+  curl -X POST http://localhost:8080/api/auth/login \
+    -H "Content-Type: application/json" \
+    -d "{\"username\":\"john\",\"password\":\"password123\"}"
+
+  Save token from response: data.token
+
+  3. Place an order (replace userId with value from step 1 or 2)
+  --------------------------------------------------------------
+  curl -X POST http://localhost:8080/api/orders \
+    -H "Content-Type: application/json" \
+    -d "{\"userId\":1,\"productName\":\"Laptop\",\"quantity\":1,\"unitPrice\":999.99,\"paymentMethod\":\"CARD\"}"
+
+  Save order id from response: data.id
+
+  4. Get user orders
+  ------------------
+  curl http://localhost:8080/api/orders/user/1
+
+  5. Get payment for an order (replace 1 with order id from step 3)
+  -----------------------------------------------------------------
+  curl http://localhost:8080/api/payments/order/1
+
+  6. Get user notifications
+  -------------------------
+  curl http://localhost:8080/api/notifications/user/1
+
+  Optional - Get user with JWT
+  ----------------------------
+  curl http://localhost:8080/api/auth/users/1 \
+    -H "Authorization: Bearer <your-token-here>"
+
+--------------------------------------------------------------------------------
+API EXAMPLES - PowerShell (full flow script)
+--------------------------------------------------------------------------------
+
+  $base = "http://localhost:8080"
+
+  # 1. Register (or login if user already exists)
+  $registerBody = @{
+      username = "john"
+      email = "john@example.com"
+      password = "password123"
+      fullName = "John Doe"
+  } | ConvertTo-Json
+
+  try {
+      $reg = Invoke-RestMethod -Uri "$base/api/auth/register" -Method POST `
+          -ContentType "application/json" -Body $registerBody
+  } catch {
+      $loginBody = @{ username = "john"; password = "password123" } | ConvertTo-Json
+      $reg = Invoke-RestMethod -Uri "$base/api/auth/login" -Method POST `
+          -ContentType "application/json" -Body $loginBody
+  }
+  $userId = $reg.data.userId
+
+  # 2. Login
+  $loginBody = @{ username = "john"; password = "password123" } | ConvertTo-Json
+  $login = Invoke-RestMethod -Uri "$base/api/auth/login" -Method POST `
+      -ContentType "application/json" -Body $loginBody
+  $token = $login.data.token
+
+  # 3. Place order
+  $orderBody = @{
+      userId = $userId
+      productName = "Laptop"
+      quantity = 1
+      unitPrice = 999.99
+      paymentMethod = "CARD"
+  } | ConvertTo-Json
+  $order = Invoke-RestMethod -Uri "$base/api/orders" -Method POST `
+      -ContentType "application/json" -Body $orderBody
+  $orderId = $order.data.id
+
+  # 4. Get user orders
+  Invoke-RestMethod -Uri "$base/api/orders/user/$userId" -Method GET
+
+  # 5. Get payment for order
+  Invoke-RestMethod -Uri "$base/api/payments/order/$orderId" -Method GET
+
+  # 6. Get user notifications
+  Invoke-RestMethod -Uri "$base/api/notifications/user/$userId" -Method GET
+
+  # Optional - auth user endpoint with JWT
+  $headers = @{ Authorization = "Bearer $token" }
+  Invoke-RestMethod -Uri "$base/api/auth/users/$userId" -Headers $headers
+
+--------------------------------------------------------------------------------
+EXPECTED SUCCESS INDICATORS
+--------------------------------------------------------------------------------
+
+  After placing an order (step 3), you should see:
+    - Order status: CONFIRMED
+    - paymentTransactionId populated on the order
+    - Payment status: SUCCESS for the same orderId
+    - Notification type: PAYMENT_SUCCESS for the user
+
+--------------------------------------------------------------------------------
+QUICK REFERENCE URLS
+--------------------------------------------------------------------------------
+
+  Eureka:     http://localhost:8761
+  Gateway:    http://localhost:8080
+  Auth:       http://localhost:8081/api/auth/...        (direct; prefer gateway)
+  Orders:     http://localhost:8082/api/orders/...    (direct; prefer gateway)
+  Payments:   http://localhost:8083/api/payments/...  (direct; prefer gateway)
+  Notifications: http://localhost:8084/api/notifications/... (direct; prefer gateway)
+
+  For normal testing, always use the gateway (port 8080).
+
+================================================================================
+  End of guide
+================================================================================

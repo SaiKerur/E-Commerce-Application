@@ -1,0 +1,635 @@
+{
+  "info": {
+    "_postman_id": "ecommerce-microservices-collection",
+    "name": "E-Commerce Microservices",
+    "description": "Postman collection for the E-Commerce microservices platform.\n\n**Start all services first** (discovery-server → auth → notification → payment → order → api-gateway).\n\n**Recommended:** Use the **Via API Gateway** folder for normal client traffic.\nUse **Direct Service Calls** to hit individual services (same as inter-service Feign communication).\nRun **End-to-End Flow** folder in order (or use Collection Runner) to exercise the full Register → Login → Order → Payment → Notification path.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "gatewayUrl", "value": "http://localhost:8080" },
+    { "key": "authServiceUrl", "value": "http://localhost:8081" },
+    { "key": "orderServiceUrl", "value": "http://localhost:8082" },
+    { "key": "paymentServiceUrl", "value": "http://localhost:8083" },
+    { "key": "notificationServiceUrl", "value": "http://localhost:8084" },
+    { "key": "token", "value": "" },
+    { "key": "userId", "value": "1" },
+    { "key": "orderId", "value": "1" },
+    { "key": "transactionId", "value": "" },
+    { "key": "username", "value": "john" },
+    { "key": "password", "value": "password123" }
+  ],
+  "item": [
+    {
+      "name": "End-to-End Flow",
+      "description": "Run these requests **in order** (or use Collection Runner on this folder). Each step saves IDs/tokens into collection variables for the next request.",
+      "item": [
+        {
+          "name": "1. Register User (Gateway)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Registration successful', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.success).to.eql(true);",
+                  "    if (json.data) {",
+                  "        if (json.data.token) pm.collectionVariables.set('token', json.data.token);",
+                  "        if (json.data.userId) pm.collectionVariables.set('userId', String(json.data.userId));",
+                  "        if (json.data.username) pm.collectionVariables.set('username', json.data.username);",
+                  "    }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"email\": \"{{username}}@example.com\",\n  \"password\": \"{{password}}\",\n  \"fullName\": \"John Doe\"\n}"
+            },
+            "url": "{{gatewayUrl}}/api/auth/register",
+            "description": "Creates a new user. Saves `token` and `userId` to collection variables."
+          }
+        },
+        {
+          "name": "2. Login User (Gateway)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Login successful', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.success).to.eql(true);",
+                  "    if (json.data && json.data.token) {",
+                  "        pm.collectionVariables.set('token', json.data.token);",
+                  "    }",
+                  "    if (json.data && json.data.userId) {",
+                  "        pm.collectionVariables.set('userId', String(json.data.userId));",
+                  "    }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{password}}\"\n}"
+            },
+            "url": "{{gatewayUrl}}/api/auth/login",
+            "description": "Logs in and refreshes JWT token in collection variables."
+          }
+        },
+        {
+          "name": "3. Place Order (Gateway) → triggers Payment + Notification",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Order placed successfully', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.success).to.eql(true);",
+                  "    if (json.data) {",
+                  "        if (json.data.id) pm.collectionVariables.set('orderId', String(json.data.id));",
+                  "        if (json.data.paymentTransactionId) pm.collectionVariables.set('transactionId', json.data.paymentTransactionId);",
+                  "    }",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}", "description": "Optional — order API is open; include if you add gateway auth later" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": {{userId}},\n  \"productName\": \"Laptop\",\n  \"quantity\": 1,\n  \"unitPrice\": 999.99,\n  \"paymentMethod\": \"CARD\"\n}"
+            },
+            "url": "{{gatewayUrl}}/api/orders",
+            "description": "Order Service calls Payment Service (Feign), which calls Notification Service. Saves `orderId` and `transactionId`."
+          }
+        },
+        {
+          "name": "4. Get Order by ID (Gateway)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Order retrieved', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.success).to.eql(true);",
+                  "    pm.expect(json.data.status).to.eql('CONFIRMED');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/orders/{{orderId}}"
+          }
+        },
+        {
+          "name": "5. Get Payment by Order ID (Gateway)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Payment retrieved', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.success).to.eql(true);",
+                  "    pm.expect(json.data.status).to.eql('SUCCESS');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/payments/order/{{orderId}}"
+          }
+        },
+        {
+          "name": "6. Get User Notifications (Gateway)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Notifications retrieved', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const json = pm.response.json();",
+                  "    pm.expect(json.success).to.eql(true);",
+                  "    pm.expect(json.data.length).to.be.above(0);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/api/notifications/user/{{userId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Via API Gateway (:8080)",
+      "description": "All client-facing requests routed through Spring Cloud Gateway.",
+      "item": [
+        {
+          "name": "Auth",
+          "item": [
+            {
+              "name": "Register User",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "if (json.data && json.data.token) pm.collectionVariables.set('token', json.data.token);",
+                      "if (json.data && json.data.userId) pm.collectionVariables.set('userId', String(json.data.userId));"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"username\": \"alice\",\n  \"email\": \"alice@example.com\",\n  \"password\": \"password123\",\n  \"fullName\": \"Alice Smith\"\n}"
+                },
+                "url": "{{gatewayUrl}}/api/auth/register"
+              }
+            },
+            {
+              "name": "Login User",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "if (json.data && json.data.token) pm.collectionVariables.set('token', json.data.token);",
+                      "if (json.data && json.data.userId) pm.collectionVariables.set('userId', String(json.data.userId));"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"username\": \"alice\",\n  \"password\": \"password123\"\n}"
+                },
+                "url": "{{gatewayUrl}}/api/auth/login"
+              }
+            },
+            {
+              "name": "Get User by ID",
+              "request": {
+                "method": "GET",
+                "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+                "url": "{{gatewayUrl}}/api/auth/users/{{userId}}",
+                "description": "Requires authentication on auth-service (direct call). Gateway route may return 401 without token."
+              }
+            }
+          ]
+        },
+        {
+          "name": "Orders",
+          "item": [
+            {
+              "name": "Create Order",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "if (json.data && json.data.id) pm.collectionVariables.set('orderId', String(json.data.id));",
+                      "if (json.data && json.data.paymentTransactionId) pm.collectionVariables.set('transactionId', json.data.paymentTransactionId);"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"userId\": {{userId}},\n  \"productName\": \"Wireless Mouse\",\n  \"quantity\": 2,\n  \"unitPrice\": 29.99,\n  \"paymentMethod\": \"CARD\"\n}"
+                },
+                "url": "{{gatewayUrl}}/api/orders"
+              }
+            },
+            {
+              "name": "Get Order by ID",
+              "request": {
+                "method": "GET",
+                "url": "{{gatewayUrl}}/api/orders/{{orderId}}"
+              }
+            },
+            {
+              "name": "Get Orders by User ID",
+              "request": {
+                "method": "GET",
+                "url": "{{gatewayUrl}}/api/orders/user/{{userId}}"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Payments",
+          "item": [
+            {
+              "name": "Get Payment by Order ID",
+              "request": {
+                "method": "GET",
+                "url": "{{gatewayUrl}}/api/payments/order/{{orderId}}"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Notifications",
+          "item": [
+            {
+              "name": "Get Notifications by User ID",
+              "request": {
+                "method": "GET",
+                "url": "{{gatewayUrl}}/api/notifications/user/{{userId}}"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Direct Service Calls",
+      "description": "Call each microservice directly (bypasses gateway). Use this to simulate or debug inter-service communication (same paths used by OpenFeign clients).",
+      "item": [
+        {
+          "name": "Auth Service (:8081)",
+          "item": [
+            {
+              "name": "Register User",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "if (json.data && json.data.token) pm.collectionVariables.set('token', json.data.token);",
+                      "if (json.data && json.data.userId) pm.collectionVariables.set('userId', String(json.data.userId));"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"username\": \"bob\",\n  \"email\": \"bob@example.com\",\n  \"password\": \"password123\",\n  \"fullName\": \"Bob Wilson\"\n}"
+                },
+                "url": "{{authServiceUrl}}/api/auth/register"
+              }
+            },
+            {
+              "name": "Login User",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "if (json.data && json.data.token) pm.collectionVariables.set('token', json.data.token);"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"username\": \"bob\",\n  \"password\": \"password123\"\n}"
+                },
+                "url": "{{authServiceUrl}}/api/auth/login"
+              }
+            },
+            {
+              "name": "Get User by ID",
+              "request": {
+                "method": "GET",
+                "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+                "url": "{{authServiceUrl}}/api/auth/users/{{userId}}"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Order Service (:8082)",
+          "item": [
+            {
+              "name": "Create Order (calls Payment Service via Feign)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "if (json.data && json.data.id) pm.collectionVariables.set('orderId', String(json.data.id));",
+                      "if (json.data && json.data.paymentTransactionId) pm.collectionVariables.set('transactionId', json.data.paymentTransactionId);"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"userId\": {{userId}},\n  \"productName\": \"Mechanical Keyboard\",\n  \"quantity\": 1,\n  \"unitPrice\": 149.99,\n  \"paymentMethod\": \"UPI\"\n}"
+                },
+                "url": "{{orderServiceUrl}}/api/orders",
+                "description": "Internally invokes payment-service → notification-service."
+              }
+            },
+            {
+              "name": "Get Order by ID",
+              "request": {
+                "method": "GET",
+                "url": "{{orderServiceUrl}}/api/orders/{{orderId}}"
+              }
+            },
+            {
+              "name": "Get Orders by User ID",
+              "request": {
+                "method": "GET",
+                "url": "{{orderServiceUrl}}/api/orders/user/{{userId}}"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Payment Service (:8083)",
+          "item": [
+            {
+              "name": "Process Payment (calls Notification Service via Feign)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "if (json.data && json.data.transactionId) pm.collectionVariables.set('transactionId', json.data.transactionId);"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"orderId\": {{orderId}},\n  \"userId\": {{userId}},\n  \"amount\": 499.99,\n  \"paymentMethod\": \"CARD\"\n}"
+                },
+                "url": "{{paymentServiceUrl}}/api/payments/process",
+                "description": "Same endpoint order-service calls via PaymentClient Feign interface."
+              }
+            },
+            {
+              "name": "Get Payment by Order ID",
+              "request": {
+                "method": "GET",
+                "url": "{{paymentServiceUrl}}/api/payments/order/{{orderId}}"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Notification Service (:8084)",
+          "item": [
+            {
+              "name": "Send Notification",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"userId\": {{userId}},\n  \"orderId\": {{orderId}},\n  \"type\": \"ORDER_CONFIRMED\",\n  \"message\": \"Your order #{{orderId}} has been confirmed.\",\n  \"channel\": \"EMAIL\"\n}"
+                },
+                "url": "{{notificationServiceUrl}}/api/notifications/send",
+                "description": "Same endpoint payment-service calls via NotificationClient Feign interface."
+              }
+            },
+            {
+              "name": "Get Notifications by User ID",
+              "request": {
+                "method": "GET",
+                "url": "{{notificationServiceUrl}}/api/notifications/user/{{userId}}"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Cross-Service Scenarios",
+      "description": "Manual step-by-step flows that mirror how services talk to each other internally.",
+      "item": [
+        {
+          "name": "Scenario A — Order → Payment → Notification (manual chain)",
+          "item": [
+            {
+              "name": "Step 1: Send Notification (standalone)",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"userId\": {{userId}},\n  \"orderId\": {{orderId}},\n  \"type\": \"PAYMENT_SUCCESS\",\n  \"message\": \"Manual test: payment completed for order #{{orderId}}\",\n  \"channel\": \"SMS\"\n}"
+                },
+                "url": "{{notificationServiceUrl}}/api/notifications/send"
+              }
+            },
+            {
+              "name": "Step 2: Process Payment (triggers notification automatically)",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"orderId\": {{orderId}},\n  \"userId\": {{userId}},\n  \"amount\": 199.99,\n  \"paymentMethod\": \"NET_BANKING\"\n}"
+                },
+                "url": "{{paymentServiceUrl}}/api/payments/process"
+              }
+            },
+            {
+              "name": "Step 3: Verify notifications were created",
+              "request": {
+                "method": "GET",
+                "url": "{{notificationServiceUrl}}/api/notifications/user/{{userId}}"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Scenario B — Full order lifecycle via direct services",
+          "item": [
+            {
+              "name": "Step 1: Register on Auth Service",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "if (json.data && json.data.userId) pm.collectionVariables.set('userId', String(json.data.userId));"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"username\": \"carol\",\n  \"email\": \"carol@example.com\",\n  \"password\": \"password123\",\n  \"fullName\": \"Carol Davis\"\n}"
+                },
+                "url": "{{authServiceUrl}}/api/auth/register"
+              }
+            },
+            {
+              "name": "Step 2: Create Order (auto payment + notification)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "const json = pm.response.json();",
+                      "if (json.data && json.data.id) pm.collectionVariables.set('orderId', String(json.data.id));"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"userId\": {{userId}},\n  \"productName\": \"USB-C Hub\",\n  \"quantity\": 1,\n  \"unitPrice\": 49.99,\n  \"paymentMethod\": \"CARD\"\n}"
+                },
+                "url": "{{orderServiceUrl}}/api/orders"
+              }
+            },
+            {
+              "name": "Step 3: Verify payment record",
+              "request": {
+                "method": "GET",
+                "url": "{{paymentServiceUrl}}/api/payments/order/{{orderId}}"
+              }
+            },
+            {
+              "name": "Step 4: Verify notification record",
+              "request": {
+                "method": "GET",
+                "url": "{{notificationServiceUrl}}/api/notifications/user/{{userId}}"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Health & Discovery",
+      "item": [
+        {
+          "name": "Eureka Dashboard",
+          "request": {
+            "method": "GET",
+            "url": "http://localhost:8761",
+            "description": "Open in browser to verify all services are registered."
+          }
+        }
+      ]
+    }
+  ]
+}
