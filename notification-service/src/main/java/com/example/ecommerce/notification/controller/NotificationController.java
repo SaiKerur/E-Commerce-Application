@@ -9,6 +9,12 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+/**
+ * REST entry point for notifications (Gateway: /api/notifications/**).
+ * <p>
+ * POST /send is invoked internally by payment-service (Feign).
+ * GET /user/{userId} lets clients list notifications after placing an order.
+ */
 @RestController
 @RequestMapping("/api/notifications")
 @RequiredArgsConstructor
@@ -16,6 +22,7 @@ public class NotificationController {
 
     private final NotificationService notificationService;
 
+    /** Called by payment-service via NotificationClient after successful payment. */
     @PostMapping("/send")
     public ApiResponse<NotificationResponse> sendNotification(@RequestBody NotificationRequest request) {
         return ApiResponse.ok("Notification sent successfully", notificationService.sendNotification(request));

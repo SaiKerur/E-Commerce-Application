@@ -14,6 +14,14 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
+/**
+ * Payment processing and middle link in the service chain.
+ * <p>
+ * processPayment() flow:
+ * 1. Validate amount, generate transactionId, save to payment_db
+ * 2. Call notification-service via NotificationClient (Feign)
+ * 3. Return PaymentResponse to order-service
+ */
 @Service
 @RequiredArgsConstructor
 public class PaymentService {
@@ -27,6 +35,7 @@ public class PaymentService {
             throw new PaymentException("Invalid payment amount");
         }
 
+        // Simulated payment gateway — always succeeds when amount is valid
         String transactionId = "TXN-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
 
         Payment payment = Payment.builder()
@@ -41,6 +50,7 @@ public class PaymentService {
 
         payment = paymentRepository.save(payment);
 
+        // Notify user — synchronous Feign call to notification-service (end of chain)
         NotificationRequest notificationRequest = NotificationRequest.builder()
                 .userId(request.getUserId())
                 .orderId(request.getOrderId())
@@ -48,9 +58,9 @@ public class PaymentService {
                 .message("Payment of " + request.getAmount() + " completed for order #" + request.getOrderId())
                 .channel("EMAIL")
                 .build();
-
+        // Execution jumps to notification-service. Press F7 to follow.
         notificationClient.sendNotification(notificationRequest);
-
+        // Resume F9 from here if you stepped through..
         return toResponse(payment);
     }
 

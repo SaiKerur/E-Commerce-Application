@@ -7,6 +7,10 @@ import lombok.Data;
 
 import java.math.BigDecimal;
 
+/**
+ * Request body for POST /api/orders (via Gateway).
+ * userId comes from auth register/login response; triggers payment chain on submit.
+ */
 @Data
 public class CreateOrderRequest {
 

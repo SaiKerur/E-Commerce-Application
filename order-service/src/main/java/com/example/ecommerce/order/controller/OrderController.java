@@ -10,6 +10,12 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+/**
+ * REST entry point for orders (reached via Gateway: /api/orders/**).
+ * <p>
+ * POST / triggers the cross-service chain: Order -> Payment -> Notification.
+ * GET endpoints are read-only and stay within order-service / order_db.
+ */
 @RestController
 @RequestMapping("/api/orders")
 @RequiredArgsConstructor
@@ -17,6 +23,10 @@ public class OrderController {
 
     private final OrderService orderService;
 
+    /**
+     * Main orchestration entry point. One HTTP call from the client runs payment
+     * and notification automatically inside OrderService.createOrder().
+     */
     @PostMapping
     public ApiResponse<OrderResponse> createOrder(@Valid @RequestBody CreateOrderRequest request) {
         return ApiResponse.ok("Order placed successfully", orderService.createOrder(request));

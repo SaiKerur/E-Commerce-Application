@@ -17,6 +17,14 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
+/**
+ * Order business logic and orchestrator for the payment chain.
+ * <p>
+ * createOrder() flow:
+ * 1. Save order (PENDING_PAYMENT) -> order_db
+ * 2. Call payment-service via PaymentClient (Feign)
+ * 3. On success: update order (CONFIRMED) | on failure: PAYMENT_FAILED
+ */
 @Service
 @RequiredArgsConstructor
 public class OrderService {
@@ -28,6 +36,7 @@ public class OrderService {
     public OrderResponse createOrder(CreateOrderRequest request) {
         BigDecimal totalAmount = request.getUnitPrice().multiply(BigDecimal.valueOf(request.getQuantity()));
 
+        // Step 1: persist order before calling payment (status tracks lifecycle)
         Order order = Order.builder()
                 .userId(request.getUserId())
                 .productName(request.getProductName())
@@ -39,25 +48,28 @@ public class OrderService {
 
         order = orderRepository.save(order);
 
+        // Step 2: synchronous Feign call to payment-service (bypasses API Gateway)
         PaymentRequest paymentRequest = PaymentRequest.builder()
                 .orderId(order.getId())
                 .userId(request.getUserId())
                 .amount(totalAmount)
                 .paymentMethod(request.getPaymentMethod() != null ? request.getPaymentMethod() : "CARD")
                 .build();
-
+        // execution jumps to payment-service (via Eureka, not gateway). Press F7 (Step Into) to follow call to payment.
         ApiResponse<PaymentResponse> paymentResponse = paymentClient.processPayment(paymentRequest);
         if (paymentResponse == null || !paymentResponse.isSuccess() || paymentResponse.getData() == null) {
+            // Payment failed — mark order and abort (notification is never sent)
             order.setStatus("PAYMENT_FAILED");
             orderRepository.save(order);
             throw new OrderException("Payment processing failed");
         }
 
         PaymentResponse payment = paymentResponse.getData();
+        // Step 3: payment (and notification) succeeded — finalize order
         order.setStatus("CONFIRMED");
         order.setPaymentTransactionId(payment.getTransactionId());
         order = orderRepository.save(order);
-
+        // Returns OrderResponse to Controller..
         return toResponse(order);
     }
 

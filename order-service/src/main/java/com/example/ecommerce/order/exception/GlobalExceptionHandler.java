@@ -10,6 +10,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(OrderException.class)
     public ResponseEntity<ApiResponse<Void>> handleOrderException(OrderException ex) {
+        // DEBUG-BP: UP-O03 — Order error response. Inspect: ex.getMessage()
         return ResponseEntity.badRequest().body(ApiResponse.error(ex.getMessage()));
     }
 }

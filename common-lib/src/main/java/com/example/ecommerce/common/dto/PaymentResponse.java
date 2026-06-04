@@ -8,6 +8,10 @@ import lombok.NoArgsConstructor;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+/**
+ * Shared contract: payment-service -> order-service after processPayment().
+ * transactionId is copied onto the order as paymentTransactionId.
+ */
 @Data
 @Builder
 @NoArgsConstructor

@@ -12,6 +12,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
 
+/**
+ * Persists notification records in notification_db.
+ * EMAIL channel is simulated (logged + saved); no external mail provider is used.
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -33,7 +37,7 @@ public class NotificationService {
                 .status("SENT")
                 .sentAt(LocalDateTime.now())
                 .build();
-
+        // returns back up the chain
         notification = notificationRepository.save(notification);
         return toResponse(notification);
     }

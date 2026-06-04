@@ -7,6 +7,10 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 
+/**
+ * Shared contract: order-service -> payment-service (via PaymentClient / Feign).
+ * Built in OrderService after the order row is saved to order_db.
+ */
 @Data
 @Builder
 @NoArgsConstructor
