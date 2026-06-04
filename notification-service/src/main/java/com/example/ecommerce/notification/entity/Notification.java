@@ -5,6 +5,7 @@ import lombok.*;
 
 import java.time.LocalDateTime;
 
+/** Notification record in notification_db (e.g. type=PAYMENT_SUCCESS after order payment). */
 @Entity
 @Table(name = "notifications")
 @Getter

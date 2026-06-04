@@ -15,6 +15,11 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 
+/**
+ * Spring Security rules for auth-service only.
+ * Register and login are open; everything else requires authentication.
+ * Note: order/payment/notification services have no security configured.
+ */
 @Configuration
 @EnableWebSecurity
 @RequiredArgsConstructor

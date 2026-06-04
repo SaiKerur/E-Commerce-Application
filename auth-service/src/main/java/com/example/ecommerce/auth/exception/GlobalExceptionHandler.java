@@ -15,6 +15,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AuthException.class)
     public ResponseEntity<ApiResponse<Void>> handleAuthException(AuthException ex) {
+        // DEBUG-BP: UP-A05 — Auth error response. Inspect: ex.getMessage()
         return ResponseEntity.badRequest().body(ApiResponse.error(ex.getMessage()));
     }
 

@@ -17,6 +17,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 
+/**
+ * Core auth business logic. All data stays in auth_db — no calls to other services.
+ */
 @Service
 @RequiredArgsConstructor
 public class AuthService {
@@ -44,6 +47,7 @@ public class AuthService {
                 .build();
 
         user = userRepository.save(user);
+        // JWT is returned to client; order-service does not validate it today — client passes userId directly
         String token = jwtService.generateToken(user.getUsername(), user.getId());
 
         return buildAuthResponse(token, user);

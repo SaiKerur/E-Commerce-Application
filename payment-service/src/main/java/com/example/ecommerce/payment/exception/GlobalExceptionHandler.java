@@ -10,6 +10,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(PaymentException.class)
     public ResponseEntity<ApiResponse<Void>> handlePaymentException(PaymentException ex) {
+        // DEBUG-BP: UP-P01 — Payment error response. Inspect: ex.getMessage()
         return ResponseEntity.badRequest().body(ApiResponse.error(ex.getMessage()));
     }
 }

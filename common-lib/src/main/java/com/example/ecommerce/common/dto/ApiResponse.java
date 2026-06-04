@@ -5,6 +5,12 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/**
+ * Standard API response wrapper used by all microservice controllers.
+ * Feign clients deserialize this shape when calling other services.
+ *
+ * @param <T> payload type (OrderResponse, PaymentResponse, etc.)
+ */
 @Data
 @Builder
 @NoArgsConstructor

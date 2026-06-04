@@ -10,6 +10,10 @@ import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
 
+/**
+ * Creates and validates JWT tokens issued on register/login.
+ * Token includes username (subject) and userId claim; default TTL is 24 hours.
+ */
 @Component
 public class JwtService {
 

@@ -5,6 +5,10 @@ import lombok.*;
 
 import java.time.LocalDateTime;
 
+/**
+ * User record stored in auth_db. Password is BCrypt-hashed before save.
+ * userId from this table is referenced (not FK-linked) by orders and payments.
+ */
 @Entity
 @Table(name = "users")
 @Getter
